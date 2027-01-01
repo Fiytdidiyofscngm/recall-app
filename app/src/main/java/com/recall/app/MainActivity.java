@@ -3,7 +3,7 @@ import android.app.*;import android.content.*;import android.content.pm.*;import
 import android.os.*;import android.provider.Settings;import android.webkit.*;import java.util.*;
 
 public class MainActivity extends Activity {
- WebView web; boolean ready, pending;
+ WebView web; boolean ready, pending; static boolean visible;
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
   web=new WebView(this);
@@ -12,13 +12,15 @@ public class MainActivity extends Activity {
   web.getSettings().setMediaPlaybackRequiresUserGesture(false);
   web.addJavascriptInterface(this,"Android");
   web.setWebChromeClient(new WebChromeClient());
-  web.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView v,String u){ready=true;remind();}});
+  web.setWebViewClient(new WebViewClient(){@Override public void onPageFinished(WebView v,String u){ready=u.startsWith("file");remind();}});
   setContentView(web);
   pending=getIntent().getBooleanExtra("app",false);
-  web.loadUrl("file:///android_asset/index.html");
+  if(!Settings.canDrawOverlays(this)) startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));
   if(Build.VERSION.SDK_INT>=33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
   startForegroundService(new Intent(this,Watch.class));
  }
+ @Override public void onStart(){super.onStart();visible=true;web.loadUrl("file:///android_asset/index.html");}
+ @Override public void onStop(){super.onStop();visible=false;ready=false;web.loadUrl("about:blank");}
  @Override public void onNewIntent(Intent i){super.onNewIntent(i);pending=i.getBooleanExtra("app",false);remind();}
  void remind(){if(ready&&pending){pending=false;web.evaluateJavascript("remind()",null);}}
  @JavascriptInterface public void sync(String json){getSharedPreferences("r",0).edit().putString("tasks",json).apply();}
