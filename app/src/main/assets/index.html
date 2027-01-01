@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recall: task reminder</title>
+<meta name="claude:search" content="A task reminder app. Add one or many tasks, set a time and repeat, and get an animated full-screen alert with stacked glowing glass cards, Start and Snooze.">
+<style>
+:root{--bg:#eef1f6;--card:#fff;--ink:#1a2130;--mute:#5d677a;--line:#d5dbe6;--a:#1677b8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1b212c;--card:#252d3a;--ink:#eef2f8;--mute:#9aa5b8;--line:#384253;--a:#58c4f5;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1b212c;--card:#252d3a;--ink:#eef2f8;--mute:#9aa5b8;--line:#384253;--a:#58c4f5;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:20px 16px 40px}
+h1{margin:0 0 14px;font-size:1.7rem}
+h2{font-size:1.05rem;margin:26px 0 8px}
+textarea,input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%}
+button{cursor:pointer;width:auto}
+label{display:block;color:var(--mute);font-size:.85rem;margin-top:10px}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}
+.main{width:100%;margin-top:14px;background:var(--a);border:0;color:var(--bg);font-weight:700}
+.task{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.task div{flex:1;min-width:0;overflow-wrap:anywhere}
+.task small{display:block;color:var(--mute)}
+.task.doing{border-color:var(--a);box-shadow:0 0 14px -4px var(--a)}
+.note{color:var(--mute);font-size:.85rem}
+#alert{position:fixed;inset:0;z-index:5;display:none;flex-direction:column;background:radial-gradient(#2d3645,#181e28);color:#eef2f8;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+#alert.on{display:flex;animation:in .35s}
+@keyframes in{from{opacity:0;transform:scale(1.08)}}
+.top{display:flex;justify-content:space-between;padding:18px 22px;color:#aeb8ca}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;overflow:hidden}
+.arrow{width:12px;height:60px;stroke:#aeb8ca;fill:none;animation:up 1.4s infinite}
+@keyframes up{0%{opacity:0;transform:translateY(18px)}50%{opacity:1}100%{opacity:0;transform:translateY(-18px)}}
+.stack{position:relative;width:min(78vw,300px);min-height:170px;touch-action:none;animation:float 3s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-10px)}}
+.glow,.face{border-radius:20px;border:2px solid transparent}
+.glow{position:absolute;inset:0;background:linear-gradient(#252e3e,#252e3e) padding-box,linear-gradient(110deg,#4fd8ff,#b072ff) border-box;box-shadow:-8px 0 30px #4fd8ff66,8px 0 30px #b072ff66;transform:rotate(-9deg);animation:rock 2s ease-in-out infinite}
+@keyframes rock{50%{transform:rotate(-3deg) scale(1.05)}}
+.face{position:relative;min-height:170px;padding:20px;background:#4a5568cc;border-color:#ffffff30;backdrop-filter:blur(10px);display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.face svg{width:36px;stroke:#dfe6f2;fill:none;stroke-width:1.6}
+#name{font-size:1.5rem;font-weight:700;overflow-wrap:anywhere}
+.bar{display:flex;border-top:1px solid #384253}
+.bar button{flex:1;background:none;border:0;border-radius:0;padding:20px;color:#c9d2e3}
+.bar button+button{border-left:1px solid #384253}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>What do you need to do?</h1>
+<textarea id="text" rows="3" placeholder="One task per line, for example:&#10;Review Q1 design specs&#10;Drink water"></textarea>
+<label for="at">Remind me at</label>
+<input id="at" type="datetime-local">
+<div class="row">
+<div><label for="rep">Repeat</label><select id="rep"><option value="once">Once</option><option value="mins">Custom interval</option><option value="daily">Daily</option><option value="week">Weekdays</option><option value="weekly">Weekly</option></select></div>
+</div>
+<div class="row" id="everyBox" hidden>
+<div><label for="every">Repeat every</label><input id="every" type="number" min="1" step="1" value="2"></div>
+<div><label for="unit">Unit</label><select id="unit"><option value="60">Hours</option><option value="1">Minutes</option></select></div>
+</div>
+<button class="main" id="add">Add task</button>
+<p class="note" id="msg" role="status">Keep this page open so reminders can ring. A closed or sleeping phone browser may not alert you.</p>
+<button id="pick" hidden>Choose apps that trigger a reminder</button>
+<h2>Your tasks</h2>
+<div id="list"></div>
+<button id="test">Preview the reminder</button>
+</main>
+
+<div id="alert" role="alertdialog" aria-labelledby="name">
+<div class="top"><span id="count"></span><span>🔔</span></div>
+<div class="stage">
+<svg class="arrow" viewBox="0 0 12 60"><path d="M6 60V2M1 8l5-6 5 6"/></svg>
+<div class="stack" id="stack"><div class="glow"></div><div class="face">
+<svg viewBox="0 0 24 24"><path d="M9 4H5v18h14V4h-4M9 2h6v4H9zM8 14l3 3 5-6"/></svg>
+<div id="name"></div></div></div>
+<svg class="arrow" viewBox="0 0 12 60"><path d="M6 60V2M1 8l5-6 5 6"/></svg>
+<span class="note" style="color:#aeb8ca">Swipe the card up to start</span>
+</div>
+<div class="bar"><button id="snooze">⏰ Snooze 5 min</button><button id="start">▷ Start</button></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id),KEY='recall-tasks';
+let tasks=[],current=null,demo=false,audio,lastRing=0;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s))tasks=s}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(tasks))}catch(e){}window.Android&&Android.sync(JSON.stringify(tasks))};
+const local=ms=>{const d=new Date(ms);return new Date(ms-d.getTimezoneOffset()*6e4).toISOString().slice(0,16)};
+$('at').value=local(Date.now()+3e5);
+$('rep').onchange=()=>$('everyBox').hidden=$('rep').value!=='mins';
+function next(t){
+  if(t.rep==='once')return null;
+  const now=Date.now(),d=new Date(t.at);
+  do{
+    if(t.rep==='mins')d.setTime(d.getTime()+t.every*6e4);
+    else d.setDate(d.getDate()+(t.rep==='weekly'?7:1));
+  }while(d<=now||(t.rep==='week'&&d.getDay()%6===0));
+  return d.getTime();
+}
+$('add').onclick=()=>{
+  const names=$('text').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const at=new Date($('at').value).getTime();
+  if(!names.length){$('msg').textContent='Type at least one task first.';return}
+  if(!at){$('msg').textContent='Pick a date and time.';return}
+  const rep=$('rep').value,every=Math.max(1,Math.round((+$('every').value||2)*+$('unit').value));
+  names.forEach(title=>tasks.push({id:Date.now()+Math.random(),title,at,rep,every}));
+  $('text').value='';$('msg').textContent='Added. Keep this page open so it can ring.';
+  save();draw();
+};
+function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;return b}
+function draw(){
+  const list=$('list');list.textContent='';
+  if(!tasks.length){list.textContent='No tasks yet. Add one above.';list.className='note';return}
+  list.className='';
+  [...tasks].sort((a,b)=>b.doing?1:a.doing?-1:(a.at||0)-(b.at||0)).forEach(t=>{
+    const row=document.createElement('div'),info=document.createElement('div'),small=document.createElement('small');
+    row.className='task'+(t.doing?' doing':'');info.textContent=t.title;
+    const when=t.snooze||t.at;
+    small.textContent=(t.doing?'Doing now. ':'')+(when?new Date(when).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit',day:'numeric',month:'short'}):'')+(t.rep==='once'?'':', repeats '+({mins:'every '+(t.every%60?t.every+' min':t.every/60+(t.every===60?' hour':' hours')),daily:'daily',week:'on weekdays',weekly:'weekly'})[t.rep]);
+    info.append(small);row.append(info);
+    if(t.doing)row.append(button('Done',()=>{if(t.at)t.doing=false;else tasks=tasks.filter(x=>x!==t);save();draw()}));
+    row.append(button('✕',()=>{tasks=tasks.filter(x=>x!==t);save();draw()}));
+    list.append(row);
+  });
+}
+function chime(){
+  lastRing=Date.now();
+  navigator.vibrate&&navigator.vibrate([200,100,200]);
+  if(!audio)return;
+  [660,880,1100].forEach((f,i)=>{
+    const o=audio.createOscillator(),g=audio.createGain(),s=audio.currentTime+i*.18;
+    o.frequency.value=f;g.gain.setValueAtTime(.2,s);g.gain.exponentialRampToValueAtTime(.001,s+.4);
+    o.connect(g).connect(audio.destination);o.start(s);o.stop(s+.4);
+  });
+}
+addEventListener('pointerdown',()=>{try{audio=audio||new AudioContext();audio.resume()}catch(e){}},true);
+function show(t,n){
+  const fresh=current!==t;current=t;
+  $('name').textContent=t.title;
+  $('count').textContent=n>1?n+' tasks waiting':'Time for your task';
+  $('alert').classList.add('on');
+  if(fresh)chime();
+}
+function tick(){
+  if(demo){if(Date.now()-lastRing>3000)chime();return}
+  const due=tasks.filter(t=>{const w=t.snooze||t.at;return w&&w<=Date.now()});
+  if(due.length){show(due[0],due.length);if(Date.now()-lastRing>3000)chime()}
+  else{$('alert').classList.remove('on');current=null}
+}
+function answer(start){
+  const t=current;if(!t)return;
+  if(demo!==true){
+    delete t.snooze;
+    if(start){t.doing=true;t.at=t.at&&t.at<=Date.now()?next(t):t.at}
+    else t.snooze=Date.now()+3e5;
+    save();
+  }
+  demo=false;current=null;$('alert').classList.remove('on');draw();tick();
+}
+$('start').onclick=()=>answer(true);
+$('snooze').onclick=()=>answer(false);
+$('test').onclick=()=>{demo=true;show(tasks[0]||{title:'Review Q1 design specs'},1)};
+let y=null;
+$('stack').onpointerdown=e=>{y=e.clientY;$('stack').setPointerCapture(e.pointerId)};
+$('stack').onpointerup=e=>{if(y!==null&&y-e.clientY>70)answer(true);y=null};
+function remind(){const t=tasks.find(x=>x.doing)||tasks[0];if(t){demo='app';current=null;show(t,1)}}
+if(window.Android){$('pick').hidden=false;$('pick').onclick=()=>Android.pick();try{audio=new AudioContext()}catch(e){}save()}
+draw();tick();setInterval(tick,1000);
+</script>
+</body>
+</html>
