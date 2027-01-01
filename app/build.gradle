@@ -1,0 +1,6 @@
+plugins{id 'com.android.application'}
+android{
+ namespace 'com.recall.app'
+ compileSdk 34
+ defaultConfig{applicationId 'com.recall.app'; minSdk 26; targetSdk 34; versionCode 1; versionName '1.0'}
+}
