@@ -156,6 +156,7 @@ function answer(start){
     save();
   }
   demo=false;current=null;$('alert').classList.remove('on');draw();tick();
+  if(!current&&location.hash&&window.Android)Android.close();
 }
 $('start').onclick=()=>answer(true);
 $('snooze').onclick=()=>answer(false);
